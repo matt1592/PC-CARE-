@@ -1,0 +1,6 @@
+USE [master];
+GO
+
+IF DB_ID(N'PCCare') IS NULL
+    CREATE DATABASE [PCCare];
+GO

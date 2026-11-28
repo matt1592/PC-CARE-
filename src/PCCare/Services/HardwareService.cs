@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Management;
+using System.Runtime.InteropServices;
+
+namespace PCCare
+{
+    public sealed class HardwareItem
+    {
+        public string Category { get; set; }
+        public string Name { get; set; }
+        public string Details { get; set; }
+    }
+
+    public sealed class HardwareService
+    {
+        public List<HardwareItem> Read()
+        {
+            var items = new List<HardwareItem>();
+            var graphics = ReadGraphicsMemory();
+            var nvidia = NvidiaMemory.Read();
+            Query(items, "CPU", "Win32_Processor", "Name,NumberOfCores,NumberOfLogicalProcessors",
+                m => Item("CPU", Value(m["Name"]), "코어 " + Value(m["NumberOfCores"]) + " / 논리 프로세서 " + Value(m["NumberOfLogicalProcessors"])));
+            Query(items, "GPU", "Win32_VideoController", "Name", m =>
+            {
+                string name = Value(m["Name"]);
+                var matches = graphics.Where(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+                ulong? dedicated = matches.Count == 1 ? (ulong?)matches[0].Dedicated : null;
+                if (!dedicated.HasValue && nvidia.TryGetValue(name, out ulong driverMemory))
+                    dedicated = driverMemory;
+                return Item("GPU", name, "전용 그래픽 메모리 " + Bytes(dedicated));
+            });
+            ResourceSample sample = new PerformanceService().Read();
+            items.Add(Item("RAM", "전체 물리 메모리", Bytes(sample.TotalMemory)));
+            Query(items, "RAM 모듈", "Win32_PhysicalMemory", "BankLabel,Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed",
+                m => Item("RAM 모듈", Value(m["BankLabel"]), Value(m["Manufacturer"]) + " " + Value(m["PartNumber"]) + " / " +
+                    Bytes(ToBytes(m["Capacity"])) + " / 설정 속도 " + Value(m["ConfiguredClockSpeed"]) + " MT/s"));
+            Query(items, "메인보드", "Win32_BaseBoard", "Manufacturer,Product",
+                m => Item("메인보드", Value(m["Product"]), Value(m["Manufacturer"])));
+            Query(items, "저장장치", "Win32_DiskDrive", "Model,Size",
+                m => Item("저장장치", Value(m["Model"]), Bytes(ToBytes(m["Size"]))));
+            Query(items, "운영체제", "Win32_OperatingSystem", "Caption,Version,BuildNumber,OSArchitecture",
+                m => Item("운영체제", Value(m["Caption"]), Value(m["OSArchitecture"]) + " / " + Value(m["Version"]) + " / 빌드 " + Value(m["BuildNumber"])));
+            return items;
+        }
+
+        private static void Query(List<HardwareItem> items, string category, string className, string properties,
+            Func<ManagementBaseObject, HardwareItem> convert)
+        {
+            int startCount = items.Count;
+            try
+            {
+                var options = new EnumerationOptions { Timeout = TimeSpan.FromSeconds(4), Rewindable = false };
+                using (var searcher = new ManagementObjectSearcher(new ManagementScope(@"root\cimv2"),
+                    new ObjectQuery("SELECT " + properties + " FROM " + className), options))
+                using (var rows = searcher.Get())
+                    foreach (ManagementBaseObject row in rows)
+                        using (row)
+                            items.Add(convert(row));
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is UnauthorizedAccessException || ex is COMException)
+            {
+                items.Add(Item(category, "조회 불가", "Windows 하드웨어 정보에 접근하지 못했습니다."));
+            }
+
+            if (startCount == items.Count)
+                items.Add(Item(category, "조회 불가", "Windows가 정보를 제공하지 않았습니다."));
+        }
+
+        private static HardwareItem Item(string category, string name, string details) =>
+            new HardwareItem { Category = category, Name = name, Details = details };
+
+        private static string Value(object value) =>
+            string.IsNullOrWhiteSpace(Convert.ToString(value)) ? "조회 불가" : Convert.ToString(value).Trim();
+
+        private static ulong? ToBytes(object value) =>
+            ulong.TryParse(Convert.ToString(value), out ulong count) && count > 0 ? (ulong?)count : null;
+
+        public static string Bytes(ulong? value)
+        {
+            if (!value.HasValue)
+                return "조회 불가";
+            return value >= (1UL << 40) ? $"{value / (double)(1UL << 40):N2} TiB"
+                : $"{value / (double)(1UL << 30):N2} GiB";
+        }
+
+        // DXGI exposes a pointer-sized memory field. WMI AdapterRAM is limited to 32 bits.
+        private static List<GraphicsMemory> ReadGraphicsMemory()
+        {
+            var result = new List<GraphicsMemory>();
+            Guid iid = new Guid("770aae78-f26f-4dba-a829-253c83d1b387");
+            if (CreateDXGIFactory1(ref iid, out IDxgiFactory factory) < 0 || factory == null)
+                return result;
+
+            try
+            {
+                for (uint index = 0; index < 64; index++)
+                {
+                    if (factory.EnumAdapters1(index, out IDxgiAdapter adapter) < 0 || adapter == null)
+                        break;
+                    try
+                    {
+                        if (adapter.GetDesc1(out AdapterDescription description) >= 0 && (description.Flags & 2) == 0)
+                            result.Add(new GraphicsMemory
+                            {
+                                Name = description.Description.Trim(),
+                                Dedicated = description.DedicatedVideoMemory.ToUInt64()
+                            });
+                    }
+                    finally { Marshal.ReleaseComObject(adapter); }
+                }
+            }
+            finally { Marshal.ReleaseComObject(factory); }
+
+            return result;
+        }
+
+        private sealed class GraphicsMemory
+        {
+            public string Name;
+            public ulong Dedicated;
+        }
+
+        [DllImport("dxgi.dll", ExactSpelling = true)]
+        private static extern int CreateDXGIFactory1(ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IDxgiFactory factory);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct AdapterDescription
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+            public uint VendorId, DeviceId, SubsystemId, Revision;
+            public UIntPtr DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+            public uint LuidLow;
+            public int LuidHigh;
+            public uint Flags;
+        }
+
+        // Unused members reserve their native COM vtable slots.
+        [ComImport, Guid("770aae78-f26f-4dba-a829-253c83d1b387"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IDxgiFactory
+        {
+            void SetPrivateData();
+            void SetPrivateDataInterface();
+            void GetPrivateData();
+            void GetParent();
+            void EnumAdapters();
+            void MakeWindowAssociation();
+            void GetWindowAssociation();
+            void CreateSwapChain();
+            void CreateSoftwareAdapter();
+            [PreserveSig] int EnumAdapters1(uint index, [MarshalAs(UnmanagedType.Interface)] out IDxgiAdapter adapter);
+        }
+
+        [ComImport, Guid("29038f61-3839-4626-91fd-086879011a05"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IDxgiAdapter
+        {
+            void SetPrivateData();
+            void SetPrivateDataInterface();
+            void GetPrivateData();
+            void GetParent();
+            void EnumOutputs();
+            void GetDesc();
+            void CheckInterfaceSupport();
+            [PreserveSig] int GetDesc1(out AdapterDescription description);
+        }
+    }
+}

@@ -1,1 +1,37 @@
-# PC-CARE-
+# PC CARE v1.0
+
+PC CARE는 Windows 11 x64용 PC 진단 및 장애 관리 프로그램입니다. C# 7.3, .NET Framework 4.8, Windows Forms로 작성했습니다.
+
+| 메뉴 | 기능 |
+|---|---|
+| 대시보드 | CPU·RAM 최근 60초 그래프, CPU·GPU 온도, 저장 공간 합산, 최근 24시간 이벤트 요약 |
+| 하드웨어 | CPU, GPU와 전용 메모리, RAM 모듈, 메인보드, 디스크, 운영체제 |
+| 프로세스 | 프로세스 찾기·정렬, 실행 경로, Working Set과 RAM 비율 |
+| 저장장치 | 고정 드라이브 용량, 물리 디스크 연결 관계, 저장장치 상태와 대용량 파일 탐색 |
+| 네트워크 | 어댑터 유형과 연결, IPv4·IPv6, 링크 속도, 송수신량 |
+| 시스템 진단 | 기간·유형별 이벤트 검색, 규칙 안내, 비정상 종료 관련 기록 |
+| 장애 이력 | SQL Server 장애 등록·검색·수정·삭제와 관련 이벤트 기록 |
+
+## 실행
+
+배포 폴더의 `PCCare.exe`를 실행합니다. 같은 폴더에 DLL과 `PCCare.exe.config`가 필요합니다. Windows 11의 .NET Framework 4.8 이상 런타임에서 실행합니다.
+
+소스 빌드는 Visual Studio 2022의 **.NET 데스크톱 개발** 워크로드와 **.NET Framework 4.8 타기팅 팩**을 사용합니다. `PCCare.sln`을 열고 NuGet 패키지를 복원한 뒤 Release로 빌드합니다. 명령줄에서는 Visual Studio Developer PowerShell에서 `msbuild PCCare.sln /restore /p:Configuration=Release`를 실행합니다.
+
+## 장애 이력 설정
+
+SQL Server Express에서 `database/01_create_database.sql`과 `02_create_tables.sql`을 순서대로 실행합니다. `03_seed_data.sql`은 가상 예시이며 선택 사항입니다. 실행 계정에는 초기화에 필요한 권한 또는 기존 PC CARE 데이터베이스에 대한 사용 권한이 필요합니다.
+
+```powershell
+sqlcmd -S 'lpc:.\SQLEXPRESS' -E -C -b -f 65001 -i database/01_create_database.sql
+sqlcmd -S 'lpc:.\SQLEXPRESS' -E -C -b -f 65001 -i database/02_create_tables.sql
+sqlcmd -S 'lpc:.\SQLEXPRESS' -E -C -b -f 65001 -i database/03_seed_data.sql
+```
+
+배포본은 `PCCare.exe.config`, 소스는 `src/PCCare/App.config`에서 `PCCare` 연결 문자열을 설정합니다. 기본 인스턴스는 같은 PC의 `lpc:.\SQLEXPRESS`이고 Windows 통합 인증을 사용합니다. 서버 환경에 맞게 인스턴스 이름과 인증서를 구성합니다. 데이터베이스를 사용할 수 없는 경우에도 다른 메뉴를 사용할 수 있습니다.
+
+센서와 SMART 제공 범위는 장치·드라이버·권한에 따라 달라집니다. 자세한 제한과 테스트 상태는 [알려진 제한](docs/KNOWN_ISSUES.md)를 참고합니다.
+
+## 소스 이용과 외부 구성 요소
+
+PC CARE 자체 작성 부분에 공개 라이선스를 부여하지 않았습니다. 해당 부분에 성립하는 권리는 각 권리자에게 유보됩니다. 외부 패키지와 포함 구성 요소에는 각 원 라이선스가 적용됩니다. [외부 구성 요소 고지](THIRD_PARTY_NOTICES.md)를 참고합니다.

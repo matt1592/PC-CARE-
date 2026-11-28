@@ -1,0 +1,16 @@
+.vs/
+**/bin/
+**/obj/
+*.suo
+*.user
+*.userprefs
+*.log
+*.zip
+*.mdf
+*.ldf
+*.pfx
+.env
+*.local.config
+local/
+artifacts/
+screenshots/raw/

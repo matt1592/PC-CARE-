@@ -1,0 +1,12 @@
+* text=auto
+*.cs text
+*.csproj text
+*.sln text
+*.resx text
+*.config text
+*.manifest text
+*.sql text
+*.md text
+*.ps1 text
+*.tar.gz -text
+licenses/*.txt -text -whitespace
