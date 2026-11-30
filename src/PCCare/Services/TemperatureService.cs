@@ -15,12 +15,15 @@ namespace PCCare
 
     public sealed class TemperatureService : IDisposable
     {
-        private readonly Computer computer = new Computer
-        {
-            IsCpuEnabled = true,
-            IsGpuEnabled = true
-        };
+        private readonly Computer computer;
         private bool open;
+
+        public TemperatureService() : this(includeCpu: true, includeGpu: true) { }
+
+        internal TemperatureService(bool includeCpu, bool includeGpu)
+        {
+            computer = new Computer { IsCpuEnabled = includeCpu, IsGpuEnabled = includeGpu };
+        }
 
         public List<TemperatureItem> Read()
         {
@@ -55,14 +58,16 @@ namespace PCCare
             foreach (ISensor sensor in hardware.Sensors)
             {
                 float? value = sensor.Value;
-                if (sensor.SensorType != SensorType.Temperature || !value.HasValue ||
-                    value.Value == 0f || float.IsInfinity(value.Value) || float.IsNaN(value.Value))
+                if (sensor.SensorType != SensorType.Temperature || !value.HasValue || !IsValid(value.Value))
                     continue;
                 items.Add(new TemperatureItem { Kind = kind, Device = hardware.Name, Sensor = sensor.Name, Celsius = value.Value });
             }
             foreach (IHardware child in hardware.SubHardware)
                 ReadHardware(child, kind, items);
         }
+
+        internal static bool IsValid(float value) =>
+            value != 0f && !float.IsInfinity(value) && !float.IsNaN(value);
 
         public void Dispose()
         {

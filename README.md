@@ -18,6 +18,10 @@ PC CARE는 Windows 11 x64용 PC 진단 및 장애 관리 프로그램입니다. 
 
 소스 빌드는 Visual Studio 2022의 **.NET 데스크톱 개발** 워크로드와 **.NET Framework 4.8 타기팅 팩**을 사용합니다. `PCCare.sln`을 열고 NuGet 패키지를 복원한 뒤 Release로 빌드합니다. 명령줄에서는 Visual Studio Developer PowerShell에서 `msbuild PCCare.sln /restore /p:Configuration=Release`를 실행합니다.
 
+## CPU 온도 권한
+
+CPU 센서가 관리자 권한을 요구하는 PC에서는 일반 실행 후 대시보드의 **CPU 온도 켜기**를 누르고 Windows 승인 창을 확인합니다. 승인하면 CPU 온도만 읽는 동반 프로세스가 시작됩니다. 온도 측정은 화면을 전환해도 계속되며 PC CARE 창을 닫으면 종료됩니다. 다음 실행에서 온도를 켤 때 새 승인을 받습니다.
+
 ## 장애 이력 설정
 
 SQL Server Express에서 `database/01_create_database.sql`과 `02_create_tables.sql`을 순서대로 실행합니다. `03_seed_data.sql`은 가상 예시이며 선택 사항입니다. 실행 계정에는 초기화에 필요한 권한 또는 기존 PC CARE 데이터베이스에 대한 사용 권한이 필요합니다.

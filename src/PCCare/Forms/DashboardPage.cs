@@ -24,6 +24,14 @@ namespace PCCare
         private readonly Label diagnostics = View.Note("최근 24시간 시스템 진단 조회 중");
         private readonly Label temperatures = View.Note("CPU·GPU 센서 조회 중");
         private readonly DataGridView sensors = View.Grid();
+        private readonly FlowLayoutPanel cpuAccess = View.Bar();
+        private readonly Label cpuAccessMessage = View.Note("CPU 온도를 보려면 일시적 권한이 필요합니다.");
+        private readonly Button enableCpuTemperature;
+        private readonly bool alreadyElevated = CpuTemperatureSession.IsAdministrator();
+        private List<TemperatureItem> regularReadings = new List<TemperatureItem>();
+        private List<TemperatureItem> elevatedReadings = new List<TemperatureItem>();
+        private CpuTemperatureSession cpuTemperatureSession;
+        private DateTime lastElevatedReading;
         private DateTime nextSlowRead;
         private DateTime nextEventRead;
         private bool slowReadRunning;
@@ -46,6 +54,14 @@ namespace PCCare
             View.AddRow(health, storageBar, SizeType.Absolute, 19);
             View.AddRow(health, diagnostics);
             View.AddRow(health, temperatures);
+            enableCpuTemperature = View.Button("CPU 온도 켜기", EnableCpuTemperature);
+            cpuAccess.Margin = new Padding(0);
+            cpuAccessMessage.Margin = new Padding(0, 9, 8, 0);
+            cpuAccess.Controls.Add(cpuAccessMessage);
+            cpuAccess.Controls.Add(enableCpuTemperature);
+            cpuAccess.Visible = !alreadyElevated;
+            View.AddRow(health, cpuAccess);
+
             View.Column(sensors, "구분", 70);
             View.Column(sensors, "장치", 275);
             View.Column(sensors, "센서", 124, fill: true);
@@ -105,6 +121,13 @@ namespace PCCare
         private async void Tick(object sender, EventArgs e)
         {
             DateTime now = DateTime.Now;
+            if (elevatedReadings.Count > 0 && DateTime.UtcNow - lastElevatedReading > TimeSpan.FromSeconds(10))
+            {
+                elevatedReadings.Clear();
+                cpuAccessMessage.Text = "CPU 센서 값 갱신을 기다리고 있습니다.";
+                RenderTemperatures();
+            }
+
             ResourceSample sample = performance.Read();
             history.Enqueue(new SamplePoint { At = now, Sample = sample });
             while (history.Count > 0 && history.Peek().At < now.AddSeconds(-60))
@@ -139,12 +162,8 @@ namespace PCCare
                     ? $"전체 저장 공간  {total.UsedPercent:N1}%  ·  사용 {StorageService.FormatBytes(total.UsedBytes)}  /  전체 {StorageService.FormatBytes(total.TotalBytes)}  ·  여유 {StorageService.FormatBytes(total.FreeBytes)}"
                     : "전체 저장 공간 · 조회 불가";
                 storageBar.Value = (int)Math.Round(total?.UsedPercent ?? 0);
-                temperatures.Text = "온도  CPU " + Highest(details.Sensors, "CPU") + "  ·  GPU " + Highest(details.Sensors, "GPU") +
-                    "  |  장치·드라이버·권한에 따라 센서 값이 제공됩니다.";
-                temperatures.ForeColor = details.Sensors.Any(t => t.Kind == "CPU") && details.Sensors.Any(t => t.Kind == "GPU") ? View.Green : View.Warning;
-                sensors.Rows.Clear();
-                foreach (TemperatureItem row in details.Sensors)
-                    sensors.Rows.Add(row.Kind, row.Device, row.Sensor, row.Celsius);
+                regularReadings = details.Sensors;
+                RenderTemperatures();
 
                 if (readEvents)
                 {
@@ -189,6 +208,75 @@ namespace PCCare
             return details;
         }
 
+        private async void EnableCpuTemperature(object sender, EventArgs e)
+        {
+            if (closed || cpuTemperatureSession != null)
+                return;
+
+            enableCpuTemperature.Enabled = false;
+            cpuAccessMessage.Text = "Windows 관리자 승인 대기 중입니다.";
+            CpuTemperatureSession session = null;
+            try
+            {
+                session = new CpuTemperatureSession();
+                cpuTemperatureSession = session;
+                var updates = new Progress<List<TemperatureItem>>(readings =>
+                {
+                    if (closed || cpuTemperatureSession != session)
+                        return;
+
+                    lastElevatedReading = DateTime.UtcNow;
+                    elevatedReadings = readings;
+                    cpuAccessMessage.Text = readings.Count > 0
+                        ? "CPU 온도 측정 중 · PC CARE를 닫을 때까지 유지됩니다."
+                        : "승인됨 · CPU 센서 값을 기다리고 있습니다.";
+                    enableCpuTemperature.Text = "승인됨";
+                    RenderTemperatures();
+                });
+                await session.RunAsync(updates);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                if (!closed)
+                    cpuAccessMessage.Text = "승인이 취소되었습니다. CPU 온도를 보려면 일시적 권한이 필요합니다.";
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is System.IO.InvalidDataException ||
+                ex is UnauthorizedAccessException ||
+                ex is InvalidOperationException || ex is Win32Exception || ex is System.Security.SecurityException)
+            {
+                if (!closed)
+                    cpuAccessMessage.Text = "CPU 온도 측정을 시작하거나 유지할 수 없습니다. 다시 시도할 수 있습니다.";
+            }
+            finally
+            {
+                session?.Dispose();
+                cpuTemperatureSession = null;
+                if (!closed)
+                {
+                    elevatedReadings.Clear();
+                    enableCpuTemperature.Text = "CPU 온도 켜기";
+                    enableCpuTemperature.Enabled = true;
+                    RenderTemperatures();
+                }
+            }
+        }
+
+        private void RenderTemperatures()
+        {
+            bool regularCpu = regularReadings.Any(t => t.Kind == "CPU");
+            cpuAccess.Visible = !alreadyElevated && (!regularCpu || cpuTemperatureSession != null);
+            var displayed = elevatedReadings.Count == 0 ? regularReadings :
+                elevatedReadings.Concat(regularReadings.Where(t => t.Kind != "CPU")).ToList();
+
+            temperatures.Text = "온도  CPU " + Highest(displayed, "CPU") + "  ·  GPU " + Highest(displayed, "GPU") +
+                "  |  장치·드라이버·권한에 따라 센서 값이 제공됩니다.";
+            temperatures.ForeColor = displayed.Any(t => t.Kind == "CPU") && displayed.Any(t => t.Kind == "GPU")
+                ? View.Green : View.Warning;
+            sensors.Rows.Clear();
+            foreach (TemperatureItem row in displayed)
+                sensors.Rows.Add(row.Kind, row.Device, row.Sensor, row.Celsius);
+        }
+
         private static string Highest(List<TemperatureItem> readings, string kind)
         {
             float? value = readings.Where(item => item.Kind == kind).Select(item => (float?)item.Celsius).Max();
@@ -222,6 +310,7 @@ namespace PCCare
             {
                 closed = true;
                 timer.Dispose();
+                cpuTemperatureSession?.Dispose();
                 if (!slowReadRunning)
                     temperature.Dispose();
             }
