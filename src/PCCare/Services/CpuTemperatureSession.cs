@@ -97,7 +97,7 @@ namespace PCCare
                         string device = reader.ReadString();
                         string sensor = reader.ReadString();
                         float value = reader.ReadSingle();
-                        if (TemperatureService.IsValid(value))
+                        if (TemperatureService.IsValid(value) && TemperatureService.IsAbsoluteTemperature(sensor))
                             readings.Add(new TemperatureItem { Kind = "CPU", Device = device, Sensor = sensor, Celsius = value });
                     }
                     updates.Report(readings);

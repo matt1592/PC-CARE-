@@ -279,8 +279,10 @@ namespace PCCare
 
         private static string Highest(List<TemperatureItem> readings, string kind)
         {
-            float? value = readings.Where(item => item.Kind == kind).Select(item => (float?)item.Celsius).Max();
-            return value.HasValue ? $"{value:N1} °C (최고 센서)" : "조회 불가";
+            float? value = TemperatureService.Representative(readings, kind);
+            bool package = kind == "CPU" && readings.Any(item => item.Kind == kind &&
+                string.Equals(item.Sensor, "CPU Package", StringComparison.OrdinalIgnoreCase));
+            return value.HasValue ? $"{value:N1} °C ({(package ? "CPU Package" : "최고 센서")})" : "조회 불가";
         }
 
         private void DrawHistory(DateTime now)

@@ -22,14 +22,18 @@ namespace PCCare
             var nvidia = NvidiaMemory.Read();
             Query(items, "CPU", "Win32_Processor", "Name,NumberOfCores,NumberOfLogicalProcessors",
                 m => Item("CPU", Value(m["Name"]), "코어 " + Value(m["NumberOfCores"]) + " / 논리 프로세서 " + Value(m["NumberOfLogicalProcessors"])));
-            Query(items, "GPU", "Win32_VideoController", "Name", m =>
+            Query(items, "GPU", "Win32_VideoController", "Name,PNPDeviceID", m =>
             {
                 string name = Value(m["Name"]);
+                // Root-enumerated adapters (e.g. Parsec Virtual Display Adapter) are software devices, not GPUs.
+                if (Convert.ToString(m["PNPDeviceID"]).StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase))
+                    return Item("GPU", name, "가상 디스플레이 어댑터 (물리 그래픽 메모리 해당 없음)");
                 var matches = graphics.Where(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
                 ulong? dedicated = matches.Count == 1 ? (ulong?)matches[0].Dedicated : null;
+                ulong? shared = matches.Count == 1 ? (ulong?)matches[0].Shared : null;
                 if (!dedicated.HasValue && nvidia.TryGetValue(name, out ulong driverMemory))
                     dedicated = driverMemory;
-                return Item("GPU", name, "전용 그래픽 메모리 " + Bytes(dedicated));
+                return Item("GPU", name, GraphicsMemoryText(dedicated, shared));
             });
             ResourceSample sample = new PerformanceService().Read();
             items.Add(Item("RAM", "전체 물리 메모리", Bytes(sample.TotalMemory)));
@@ -85,6 +89,20 @@ namespace PCCare
                 : $"{value / (double)(1UL << 30):N2} GiB";
         }
 
+        // Dedicated VRAM and the shared-memory limit are different quantities; the shared value is an
+        // upper bound the driver may borrow from system RAM, not current usage.
+        public static string GraphicsMemoryText(ulong? dedicated, ulong? shared)
+        {
+            // A zero dedicated value is only read as "shared memory" when the driver also reports a shared pool.
+            string text = !dedicated.HasValue ? "전용 그래픽 메모리 조회 불가"
+                : dedicated.Value == 0 && shared.GetValueOrDefault() > 0 ? "전용 그래픽 메모리 없음(시스템 메모리 공유)"
+                : dedicated.Value == 0 ? "전용 그래픽 메모리 0 B 보고(드라이버 제공 정보 없음)"
+                : "전용 그래픽 메모리 " + Bytes(dedicated);
+            if (shared.HasValue && shared.Value > 0)
+                text += " / 공유 가능 한도 " + Bytes(shared) + " (사용량 아님)";
+            return text;
+        }
+
         // DXGI exposes a pointer-sized memory field. WMI AdapterRAM is limited to 32 bits.
         private static List<GraphicsMemory> ReadGraphicsMemory()
         {
@@ -105,7 +123,8 @@ namespace PCCare
                             result.Add(new GraphicsMemory
                             {
                                 Name = description.Description.Trim(),
-                                Dedicated = description.DedicatedVideoMemory.ToUInt64()
+                                Dedicated = description.DedicatedVideoMemory.ToUInt64(),
+                                Shared = description.SharedSystemMemory.ToUInt64()
                             });
                     }
                     finally { Marshal.ReleaseComObject(adapter); }
@@ -120,6 +139,7 @@ namespace PCCare
         {
             public string Name;
             public ulong Dedicated;
+            public ulong Shared;
         }
 
         [DllImport("dxgi.dll", ExactSpelling = true)]

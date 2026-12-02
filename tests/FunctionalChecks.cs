@@ -27,7 +27,34 @@ internal static class FunctionalChecks
         Run("F08 live adapters and connection state", VerifyNetwork);
         Run("F13 weighted aggregate with unequal drive capacities", VerifyUnevenCapacity);
         Run("F13 actual fixed drives and aggregate", VerifyHostCapacity);
+        Run("F14 Intel Distance to TjMax is not a CPU temperature", VerifyTjMaxExclusion);
         return failures == 0 ? 0 : 1;
+    }
+
+    private static TemperatureItem Cpu(string sensor, float value) =>
+        new TemperatureItem { Kind = "CPU", Device = "Test CPU", Sensor = sensor, Celsius = value };
+
+    private static void VerifyTjMaxExclusion()
+    {
+        // Values recorded on the Core i5-1235U laptop on 2026-12-02 (old build displayed 56.0).
+        var intel = new List<TemperatureItem>
+        {
+            Cpu("Core Average", 45.9f), Cpu("Core Max", 49.0f), Cpu("CPU Package", 48.0f),
+            Cpu("E-Core #1", 44.0f), Cpu("E-Core #1 Distance to TjMax", 56.0f)
+        };
+        Require(!TemperatureService.IsAbsoluteTemperature("E-Core #1 Distance to TjMax"), "Distance to TjMax was accepted.");
+        Require(TemperatureService.IsAbsoluteTemperature("CPU Package"), "CPU Package was rejected.");
+        Require(TemperatureService.Representative(intel, "CPU") == 48.0f, "Intel representative must be CPU Package (48.0).");
+
+        intel.RemoveAll(item => item.Sensor == "CPU Package");
+        Require(TemperatureService.Representative(intel, "CPU") == 49.0f, "Without Package the highest absolute sensor (49.0) applies.");
+
+        var amd = new List<TemperatureItem> { Cpu("Core (Tctl/Tdie)", 61.5f), Cpu("CCD1 (Tdie)", 58.0f) };
+        Require(TemperatureService.Representative(amd, "CPU") == 61.5f, "AMD highest-sensor behaviour changed.");
+
+        var marginOnly = new List<TemperatureItem> { Cpu("Core #1 Distance to TjMax", 56.0f) };
+        Require(TemperatureService.Representative(marginOnly, "CPU") == null, "Margin-only data must be unavailable.");
+        Require(TemperatureService.Representative(new List<TemperatureItem>(), "CPU") == null, "Empty data must be unavailable.");
     }
 
     private static void VerifyResources()
@@ -52,6 +79,11 @@ internal static class FunctionalChecks
         foreach (string category in new[] { "CPU", "GPU", "RAM", "RAM 모듈", "메인보드", "저장장치", "운영체제" })
             Require(rows.Any(row => row.Category == category), "Missing hardware category " + category + ".");
         Require(rows.Single(row => row.Category == "RAM").Details != "조회 불가", "RAM data was unavailable.");
+        foreach (var gpu in rows.Where(row => row.Category == "GPU"))
+            Console.WriteLine("  GPU: " + gpu.Name + " | " + gpu.Details);
+        Require(HardwareService.GraphicsMemoryText(0, 8UL << 30).Contains("시스템 메모리 공유"), "Zero dedicated + shared pool must read as shared.");
+        Require(!HardwareService.GraphicsMemoryText(0, 0).Contains("공유"), "Zero dedicated without a shared pool must not read as shared.");
+        Require(HardwareService.GraphicsMemoryText(null, null).Contains("조회 불가"), "Lookup failure must stay unavailable.");
         int unknown = rows.Count(row => row.Name == "조회 불가");
         Console.WriteLine("  Hardware rows: " + rows.Count + "; model/name unavailable rows: " + unknown);
         var cpu = rows.First(row => row.Category == "CPU");

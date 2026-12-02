@@ -58,7 +58,8 @@ namespace PCCare
             foreach (ISensor sensor in hardware.Sensors)
             {
                 float? value = sensor.Value;
-                if (sensor.SensorType != SensorType.Temperature || !value.HasValue || !IsValid(value.Value))
+                if (sensor.SensorType != SensorType.Temperature || !value.HasValue || !IsValid(value.Value) ||
+                    !IsAbsoluteTemperature(sensor.Name))
                     continue;
                 items.Add(new TemperatureItem { Kind = kind, Device = hardware.Name, Sensor = sensor.Name, Celsius = value.Value });
             }
@@ -68,6 +69,27 @@ namespace PCCare
 
         internal static bool IsValid(float value) =>
             value != 0f && !float.IsInfinity(value) && !float.IsNaN(value);
+
+        // LibreHardwareMonitor reports "Distance to TjMax" with the Temperature sensor type, but it is
+        // the remaining margin to the junction limit, not a measured temperature.
+        public static bool IsAbsoluteTemperature(string sensorName) =>
+            sensorName == null || sensorName.IndexOf("TjMax", StringComparison.OrdinalIgnoreCase) < 0;
+
+        // Representative value: CPU Package when the CPU reports one (Intel); otherwise the highest
+        // absolute sensor (AMD Tctl/Tdie, CCD). Returns null when no absolute sensor exists.
+        public static float? Representative(IEnumerable<TemperatureItem> readings, string kind)
+        {
+            var absolute = readings.Where(item => item.Kind == kind && IsValid(item.Celsius) &&
+                IsAbsoluteTemperature(item.Sensor)).ToList();
+            if (kind == "CPU")
+            {
+                TemperatureItem package = absolute.FirstOrDefault(item =>
+                    string.Equals(item.Sensor, "CPU Package", StringComparison.OrdinalIgnoreCase));
+                if (package != null)
+                    return package.Celsius;
+            }
+            return absolute.Count == 0 ? (float?)null : absolute.Max(item => item.Celsius);
+        }
 
         public void Dispose()
         {
