@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace PCCare
 {
@@ -25,9 +26,9 @@ namespace PCCare
             Query(items, "GPU", "Win32_VideoController", "Name,PNPDeviceID", m =>
             {
                 string name = Value(m["Name"]);
-                // Root-enumerated adapters (e.g. Parsec Virtual Display Adapter) are software devices, not GPUs.
-                if (Convert.ToString(m["PNPDeviceID"]).StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase))
-                    return Item("GPU", name, "가상 디스플레이 어댑터 (물리 그래픽 메모리 해당 없음)");
+                string category = DisplayAdapterCategory(Convert.ToString(m["PNPDeviceID"]));
+                if (category != "GPU")
+                    return Item(category, name, "가상 디스플레이 어댑터 (물리 그래픽 메모리 해당 없음)");
                 var matches = graphics.Where(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
                 ulong? dedicated = matches.Count == 1 ? (ulong?)matches[0].Dedicated : null;
                 ulong? shared = matches.Count == 1 ? (ulong?)matches[0].Shared : null;
@@ -37,8 +38,9 @@ namespace PCCare
             });
             ResourceSample sample = new PerformanceService().Read();
             items.Add(Item("RAM", "전체 물리 메모리", Bytes(sample.TotalMemory)));
-            Query(items, "RAM 모듈", "Win32_PhysicalMemory", "BankLabel,Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed",
-                m => Item("RAM 모듈", Value(m["BankLabel"]), Value(m["Manufacturer"]) + " " + Value(m["PartNumber"]) + " / " +
+            Query(items, "RAM 모듈", "Win32_PhysicalMemory", "DeviceLocator,BankLabel,Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed",
+                m => Item("RAM 모듈", MemorySlotName(Convert.ToString(m["DeviceLocator"]), Convert.ToString(m["BankLabel"])),
+                    MemoryProductText(Convert.ToString(m["Manufacturer"]), Convert.ToString(m["PartNumber"])) + " / " +
                     Bytes(ToBytes(m["Capacity"])) + " / 설정 속도 " + Value(m["ConfiguredClockSpeed"]) + " MT/s"));
             Query(items, "메인보드", "Win32_BaseBoard", "Manufacturer,Product",
                 m => Item("메인보드", Value(m["Product"]), Value(m["Manufacturer"])));
@@ -87,6 +89,34 @@ namespace PCCare
                 return "조회 불가";
             return value >= (1UL << 40) ? $"{value / (double)(1UL << 40):N2} TiB"
                 : $"{value / (double)(1UL << 30):N2} GiB";
+        }
+
+        // Root-enumerated adapters (e.g. Parsec Virtual Display Adapter) are software devices, not GPUs.
+        public static string DisplayAdapterCategory(string pnpDeviceId) =>
+            pnpDeviceId != null && pnpDeviceId.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase)
+                ? "가상 디스플레이" : "GPU";
+
+        // Neither field is unique on every PC: some report "BANK 0" for all modules, others repeat
+        // the DeviceLocator ("DIMM 1") on each channel. Both are shown when they differ.
+        public static string MemorySlotName(string deviceLocator, string bankLabel)
+        {
+            string locator = (deviceLocator ?? string.Empty).Trim();
+            string bank = (bankLabel ?? string.Empty).Trim();
+            if (locator.Length == 0)
+                return Value(bank);
+            return bank.Length == 0 || string.Equals(locator, bank, StringComparison.OrdinalIgnoreCase)
+                ? locator : locator + " · " + bank;
+        }
+
+        // Some firmware reports a numeric manufacturer ID (JEDEC) instead of a name. The code is shown
+        // as reported and labelled; no vendor name is inferred from it or from the part number.
+        public static string MemoryProductText(string manufacturer, string partNumber)
+        {
+            string maker = Value(manufacturer);
+            string part = Value(partNumber);
+            return Regex.IsMatch(maker, @"^(0x[0-9A-F]+|(?=[A-F]*[0-9])[0-9A-F]{4,})$", RegexOptions.IgnoreCase)
+                ? "제조사 코드 " + maker + " (이름 미제공) / 부품 번호 " + part
+                : maker + " " + part;
         }
 
         // Dedicated VRAM and the shared-memory limit are different quantities; the shared value is an

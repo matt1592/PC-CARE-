@@ -28,7 +28,86 @@ internal static class FunctionalChecks
         Run("F13 weighted aggregate with unequal drive capacities", VerifyUnevenCapacity);
         Run("F13 actual fixed drives and aggregate", VerifyHostCapacity);
         Run("F14 Intel Distance to TjMax is not a CPU temperature", VerifyTjMaxExclusion);
+        Run("F15 adapter interface types are never shown as bare numbers", VerifyInterfaceTypeNames);
+        Run("F16 RAM module slot names and numeric manufacturer codes", VerifyMemoryModuleText);
+        Run("F17 virtual display adapters are separated from GPUs", VerifyVirtualDisplayAdapters);
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void VerifyInterfaceTypeNames()
+    {
+        Require(NetworkService.KindText((NetworkInterfaceType)53) == "가상 인터페이스", "Interface type 53 must have a name.");
+        Require(NetworkService.KindText((NetworkInterfaceType)999) == "기타 (형식 번호 999)", "An unnamed type must be labelled.");
+        Require(NetworkService.KindText(NetworkInterfaceType.Wireless80211).Contains("Wi"), "The Wi-Fi label changed.");
+        Require(NetworkService.KindText(NetworkInterfaceType.Ppp) == "Ppp", "A named type lost its name.");
+        var rows = new NetworkService().Read();
+        Require(rows.All(row => !int.TryParse(row.Kind, out _)), "A host adapter type is shown as a bare number.");
+        Console.WriteLine("  Host type-53 adapters: "
+            + NetworkInterface.GetAllNetworkInterfaces().Count(adapter => (int)adapter.NetworkInterfaceType == 53));
+    }
+
+    private static void VerifyMemoryModuleText()
+    {
+        // Laptop shape: identical BankLabel. Desktop shape: identical DeviceLocator.
+        Require(HardwareService.MemorySlotName("Controller0-ChannelA-DIMM0", "BANK 0")
+            != HardwareService.MemorySlotName("Controller1-ChannelA-DIMM0", "BANK 0"), "Modules sharing a BankLabel look identical.");
+        Require(HardwareService.MemorySlotName("DIMM 1", "P0 CHANNEL A")
+            != HardwareService.MemorySlotName("DIMM 1", "P0 CHANNEL B"), "Modules sharing a DeviceLocator look identical.");
+        Require(HardwareService.MemorySlotName("DIMM 1", "") == "DIMM 1", "A locator alone must be shown as is.");
+        Require(HardwareService.MemorySlotName(null, "BANK 0") == "BANK 0", "A bank label alone must be shown as is.");
+        Require(HardwareService.MemorySlotName("DIMM 1", "dimm 1") == "DIMM 1", "Equal fields must not be repeated.");
+        Require(HardwareService.MemorySlotName(null, " ") == "조회 불가", "Missing slot data must stay unavailable.");
+
+        foreach (string code in new[] { "0x0080", "80CE", "0000" })
+            Require(HardwareService.MemoryProductText(code, "BITIS-TEST")
+                == "제조사 코드 " + code + " (이름 미제공) / 부품 번호 BITIS-TEST", "A numeric manufacturer ID was not labelled: " + code);
+        foreach (string name in new[] { "G Skill Intl", "Samsung", "BEEF" })
+            Require(HardwareService.MemoryProductText(name, "PART") == name + " PART", "A manufacturer name was rewritten: " + name);
+        Require(HardwareService.MemoryProductText(null, null) == "조회 불가 조회 불가", "Missing product data must stay unavailable.");
+
+        var expected = new List<string>();
+        using (var baseline = new ManagementObjectSearcher("SELECT DeviceLocator, BankLabel FROM Win32_PhysicalMemory"))
+        using (var results = baseline.Get())
+            foreach (ManagementObject module in results)
+                using (module)
+                    expected.Add(HardwareService.MemorySlotName(
+                        Convert.ToString(module["DeviceLocator"]), Convert.ToString(module["BankLabel"])));
+        if (expected.Count == 0)
+            throw new BlockedCheckException("Windows reported no physical memory modules.");
+        var shown = new HardwareService().Read().Where(row => row.Category == "RAM 모듈").ToList();
+        Require(shown.Select(row => row.Name).OrderBy(name => name).SequenceEqual(expected.OrderBy(name => name)),
+            "The shown RAM module names differ from the Windows slot fields.");
+        foreach (var row in shown)
+            Console.WriteLine("  RAM module: " + row.Name + " | " + row.Details);
+        if (shown.Select(row => row.Name).Distinct().Count() != shown.Count)
+            throw new BlockedCheckException("Windows reported identical slot fields for several modules.");
+    }
+
+    private static void VerifyVirtualDisplayAdapters()
+    {
+        Require(HardwareService.DisplayAdapterCategory(@"ROOT\DISPLAY\0000") == "가상 디스플레이", "A root-enumerated adapter is not a GPU.");
+        Require(HardwareService.DisplayAdapterCategory(@"PCI\VEN_8086&DEV_46A8") == "GPU", "A PCI adapter must stay a GPU.");
+        Require(HardwareService.DisplayAdapterCategory(null) == "GPU", "A missing device ID must not mark an adapter virtual.");
+
+        var rows = new HardwareService().Read();
+        int virtualCount = 0;
+        using (var baseline = new ManagementObjectSearcher("SELECT Name, PNPDeviceID FROM Win32_VideoController"))
+        using (var results = baseline.Get())
+        {
+            foreach (ManagementObject adapter in results)
+            {
+                using (adapter)
+                {
+                    string name = Convert.ToString(adapter["Name"]).Trim();
+                    bool isRoot = Convert.ToString(adapter["PNPDeviceID"]).StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase);
+                    if (isRoot) virtualCount++;
+                    Require(rows.Any(row => row.Name == name && row.Category == (isRoot ? "가상 디스플레이" : "GPU")),
+                        "A host display adapter is in the wrong category: " + name);
+                }
+            }
+        }
+        Require(rows.Count(row => row.Category == "가상 디스플레이") == virtualCount, "Virtual adapter row count differs from Windows.");
+        Console.WriteLine("  Host virtual display adapters: " + virtualCount);
     }
 
     private static TemperatureItem Cpu(string sensor, float value) =>

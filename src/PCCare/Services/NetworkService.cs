@@ -28,7 +28,7 @@ namespace PCCare
                 var row = new NetworkItem
                 {
                     Name = adapter.Name,
-                    Kind = Kind(adapter.NetworkInterfaceType),
+                    Kind = KindText(adapter.NetworkInterfaceType),
                     Status = adapter.OperationalStatus == OperationalStatus.Up ? "연결됨" : adapter.OperationalStatus.ToString(),
                     IPv4 = "조회 불가",
                     IPv6 = "조회 불가"
@@ -64,10 +64,15 @@ namespace PCCare
             return string.IsNullOrEmpty(text) ? "주소 없음" : text;
         }
 
-        private static string Kind(NetworkInterfaceType type)
+        // IANA ifType 53 (IF_TYPE_PROP_VIRTUAL, proprietary virtual/internal) is reported by adapters
+        // such as Tailscale, but NetworkInterfaceType defines no name for it.
+        private const NetworkInterfaceType PropVirtual = (NetworkInterfaceType)53;
+
+        public static string KindText(NetworkInterfaceType type)
         {
             switch (type)
             {
+                case PropVirtual: return "가상 인터페이스";
                 case NetworkInterfaceType.Wireless80211: return "무선 · Wi‑Fi";
                 case NetworkInterfaceType.Ethernet:
                 case NetworkInterfaceType.Ethernet3Megabit:
@@ -76,7 +81,8 @@ namespace PCCare
                 case NetworkInterfaceType.GigabitEthernet: return "이더넷 · 유선/가상";
                 case NetworkInterfaceType.Loopback: return "루프백";
                 case NetworkInterfaceType.Tunnel: return "터널";
-                default: return type.ToString();
+                default:
+                    return Enum.IsDefined(typeof(NetworkInterfaceType), type) ? type.ToString() : "기타 (형식 번호 " + (int)type + ")";
             }
         }
     }
