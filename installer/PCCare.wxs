@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- 전체 사용자 설치: 더블클릭하면 Windows가 관리자 권한(UAC)을 요청합니다. -->
+  <Package Name="PC CARE" Manufacturer="PC CARE" Version="1.0.3" Language="1033" Codepage="65001"
+           UpgradeCode="{B3507663-B8DA-4D31-9BED-D5EE86F6AF4F}" Scope="perMachine" InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="PC CARE의 더 새로운 버전이 이미 설치되어 있습니다." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- .NET Framework 4.8 이상 확인 (Release >= 528040) -->
+    <Property Id="NETFX_RELEASE">
+      <RegistrySearch Id="NetFxRelease" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR (NETFX_RELEASE &gt;= &quot;#528040&quot;)" Message="PC CARE에는 .NET Framework 4.8 이상이 필요합니다." />
+    <Launch Condition="VersionNT64 &gt;= 603" Message="PC CARE는 64비트 Windows에서만 설치할 수 있습니다." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="PC CARE" />
+    </StandardDirectory>
+
+    <!-- 시작 메뉴 바로가기 (모든 사용자) -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="{5651ADFB-4E90-5C40-9F6F-DF0172DC823F}" Bitness="always64">
+        <Shortcut Id="PcCareShortcut" Name="PC CARE" Target="[INSTALLFOLDER]PCCare.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\PCCare\Installer" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- 장애 이력 DB 생성: 파일 복사 직후, 관리자 권한으로 실행 -->
+    <CustomAction Id="CreatePCCareDatabase" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="yes" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]Database\Install-PCCareDatabase.ps1&quot; -ConfigPath &quot;[INSTALLFOLDER]PCCare.exe.config&quot; -ScriptDir &quot;[INSTALLFOLDER]Database&quot;" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CreatePCCareDatabase" After="InstallFiles" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <Feature Id="Application" Title="PC CARE" Level="1">
+      <!-- payload 폴더 전체(실행 파일, DLL, 라이선스, SQL 스크립트)를 설치 -->
+      <Files Include="payload\**" Directory="INSTALLFOLDER" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>
