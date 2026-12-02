@@ -16,7 +16,7 @@ PC CARE는 Windows 11 x64용 PC 진단 및 장애 관리 프로그램입니다. 
 
 배포 폴더의 `PCCare.exe`를 실행합니다. 같은 폴더에 DLL과 `PCCare.exe.config`가 필요합니다. Windows 11의 .NET Framework 4.8 이상 런타임에서 실행합니다.
 
-소스 빌드는 Visual Studio 2022의 **.NET 데스크톱 개발** 워크로드와 **.NET Framework 4.8 타기팅 팩**을 사용합니다. `PCCare.sln`을 열고 NuGet 패키지를 복원한 뒤 Release로 빌드합니다. 명령줄에서는 Visual Studio Developer PowerShell에서 `msbuild PCCare.sln /restore /p:Configuration=Release`를 실행합니다.
+소스 빌드는 Visual Studio 2022의 **.NET 데스크톱 개발** 워크로드와 **.NET Framework 4.8 타게팅 팩**을 사용합니다. `PCCare.sln`을 열고 NuGet 패키지를 복원한 뒤 Release로 빌드합니다. 명령줄에서는 Visual Studio Developer PowerShell에서 `msbuild PCCare.sln /restore /p:Configuration=Release`를 실행합니다.
 
 ## CPU 온도 권한
 
