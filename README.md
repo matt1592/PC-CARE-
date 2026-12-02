@@ -14,7 +14,9 @@ PC CARE는 Windows 11 x64용 PC 진단 및 장애 관리 프로그램입니다. 
 
 ## 실행
 
-배포 폴더의 `PCCare.exe`를 실행합니다. 같은 폴더에 DLL과 `PCCare.exe.config`가 필요합니다. Windows 11의 .NET Framework 4.8 이상 런타임에서 실행합니다.
+설치 파일 `PCCare_Setup_x64_1.0.3.msi`는 전체 사용자 설치입니다. 실행하면 관리자 권한(UAC)을 요청하고 `C:\Program Files\PC CARE`에 설치합니다. 1.0.2 이하 설치본은 먼저 제거합니다. 설치 파일의 소스와 빌드 방법은 [installer/README.md](installer/README.md)에 있습니다.
+
+설치 없이 실행하려면 배포 폴더의 `PCCare.exe`를 실행합니다. 같은 폴더에 DLL과 `PCCare.exe.config`가 필요합니다. Windows 11의 .NET Framework 4.8 이상 런타임에서 실행합니다.
 
 소스 빌드는 Visual Studio 2022의 **.NET 데스크톱 개발** 워크로드와 **.NET Framework 4.8 타게팅 팩**을 사용합니다. `PCCare.sln`을 열고 NuGet 패키지를 복원한 뒤 Release로 빌드합니다. 명령줄에서는 Visual Studio Developer PowerShell에서 `msbuild PCCare.sln /restore /p:Configuration=Release`를 실행합니다.
 
@@ -24,7 +26,15 @@ CPU 센서가 관리자 권한을 요구하는 PC에서는 일반 실행 후 대
 
 ## 장애 이력 설정
 
-SQL Server Express에서 `database/01_create_database.sql`과 `02_create_tables.sql`을 순서대로 실행합니다. `03_seed_data.sql`은 가상 예시이며 선택 사항입니다. 실행 계정에는 초기화에 필요한 권한 또는 기존 PC CARE 데이터베이스에 대한 사용 권한이 필요합니다.
+SQL Server Express(SQLEXPRESS)를 먼저 설치하고 실행해 둡니다. SQL Server는 설치 파일에 포함돼 있지 않습니다.
+
+설치 파일로 설치하면 설치 중에 `Database\Install-PCCareDatabase.ps1`이 `01`, `02`를 실행해 `PCCare` 데이터베이스와 `dbo.Issues` 테이블을 자동으로 만듭니다. 설치를 실행한 Windows 계정으로 접속하므로 해당 계정에 데이터베이스 생성 권한이 필요합니다. 생성에 실패해도 설치는 완료되므로 `%ProgramData%\PC CARE\db-setup.log`를 확인합니다. SQL Server를 나중에 설치했거나 생성에 실패한 경우 관리자 권한 PowerShell에서 다시 실행합니다.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\PC CARE\Database\Install-PCCareDatabase.ps1"
+```
+
+`03_seed_data.sql`은 가상 예시이며 자동 설치에 포함되지 않는 선택 사항입니다. 설치 파일 없이 소스에서 개발할 때는 SQLCMD로 직접 초기화할 수 있습니다.
 
 ```powershell
 sqlcmd -S 'lpc:.\SQLEXPRESS' -E -C -b -f 65001 -i database/01_create_database.sql

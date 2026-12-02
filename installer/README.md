@@ -15,7 +15,7 @@
 
 ## DB 생성 동작
 
-`database/Install-PCCareDatabase.ps1`을 설치가 `Database\` 폴더로 복사하고, 파일 복사 직후 관리자 권한으로 실행합니다.
+`database/Install-PCCareDatabase.ps1`을 설치가 `Database\` 폴더로 복사하고, 파일 복사 직후 설치를 실행한 Windows 계정으로 실행합니다(`Impersonate="yes"`).
 
 - `PCCare.exe.config`의 연결 문자열에서 SQL Server 인스턴스를 읽어 `master`로 접속하고 `01`, `02`를 순서대로 실행합니다(sqlcmd 불필요, .NET SqlClient 사용).
 - 이미 DB/테이블이 있으면 아무것도 바꾸지 않습니다. `03` 예시 데이터는 넣지 않습니다.
