@@ -7,6 +7,8 @@ using PCCare.Models;
 
 namespace PCCare.Database
 {
+    // 수업의 ADO.NET CRUD 방식으로 장애 기록을 저장한다.
+    // AI 도움: SQL 매개변수 연결과 행 버전을 이용한 수정·삭제 충돌 처리를 구현했다.
     public sealed class IssueRepository
     {
         private readonly string connectionString;
@@ -104,7 +106,7 @@ WHERE Id = @Id AND RowVersion = @RowVersion;";
             using (var command = new SqlCommand(query, connection))
             {
                 AddIssueParameters(command, issue);
-                UpdateOrDelete(command, issue);
+                ExecuteWithVersionCheck(command, issue);
             }
         }
 
@@ -114,10 +116,10 @@ WHERE Id = @Id AND RowVersion = @RowVersion;";
 
             using (var connection = new SqlConnection(connectionString))
             using (var command = new SqlCommand(query, connection))
-                UpdateOrDelete(command, issue);
+                ExecuteWithVersionCheck(command, issue);
         }
 
-        private static void UpdateOrDelete(SqlCommand command, Issue issue)
+        private static void ExecuteWithVersionCheck(SqlCommand command, Issue issue)
         {
             command.Parameters.Add("@Id", SqlDbType.Int).Value = issue.Id;
             command.Parameters.Add("@RowVersion", SqlDbType.Binary, 8).Value = issue.RowVersion;
@@ -136,8 +138,9 @@ WHERE Id = @Id AND RowVersion = @RowVersion;";
             AddText(command, "@Resolution", 4000, issue.Resolution ?? string.Empty);
             AddText(command, "@Status", 20, issue.Status);
             command.Parameters.Add("@OccurredAt", SqlDbType.DateTime2).Value = issue.OccurredAt;
+            DateTime? resolvedAt = issue.Status == Issue.ResolvedStatus ? issue.ResolvedAt : null;
             command.Parameters.Add("@ResolvedAt", SqlDbType.DateTime2).Value =
-                (object)issue.ResolvedAt ?? DBNull.Value;
+                (object)resolvedAt ?? DBNull.Value;
         }
 
         private static void AddText(SqlCommand command, string name, int length, string value)

@@ -19,6 +19,11 @@ namespace PCCare
         public StoragePage()
         {
             InitializeComponent();
+            View.StyleButton(capacityRefresh);
+            View.StyleButton(smartRefresh);
+            View.StyleButton(pickFolder);
+            View.StyleButton(startScan);
+            View.StyleButton(cancelScan);
             ConfigureGrid(capacityGrid);
             ConfigureGrid(smartGrid);
             ConfigureGrid(scanGrid);
@@ -304,12 +309,11 @@ namespace PCCare
 
         private static void ConfigureGrid(DataGridView grid)
         {
+            View.StyleGrid(grid);
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.AllowUserToResizeRows = false;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            grid.BackgroundColor = SystemColors.Window;
-            grid.BorderStyle = BorderStyle.FixedSingle;
             grid.MultiSelect = false;
             grid.ReadOnly = true;
             grid.RowHeadersVisible = false;

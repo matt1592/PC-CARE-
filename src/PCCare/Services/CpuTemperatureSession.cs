@@ -16,7 +16,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace PCCare
 {
-    /// <summary>One optional, one-way connection to a CPU-only reader for this window's lifetime.</summary>
+    // AI 도움: CPU 온도가 필요할 때만 UAC로 측정용 프로세스를 실행하고,
+    // 일반 권한의 메인 창은 Named Pipe로 센서값을 받는다.
     internal sealed class CpuTemperatureSession : IDisposable
     {
         internal const string ReaderArgument = "--cpu-temperature-reader";
@@ -50,7 +51,7 @@ namespace PCCare
         internal async Task RunAsync(IProgress<List<TemperatureItem>> updates)
         {
             using (Process current = Process.GetCurrentProcess())
-            using (Process reader = await Task.Run(() => StartReader(current.Id)).ConfigureAwait(false))
+            using (Process reader = await Task.Run(() => StartElevatedCpuReader(current.Id)).ConfigureAwait(false))
             {
                 if (reader == null)
                     throw new InvalidOperationException("The Windows sensor reader did not start.");
@@ -68,7 +69,7 @@ namespace PCCare
             }
         }
 
-        private Process StartReader(int ownerId)
+        private Process StartElevatedCpuReader(int ownerId)
         {
             string executable = typeof(CpuTemperatureSession).Assembly.Location;
             return Process.Start(new ProcessStartInfo

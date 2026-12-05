@@ -17,6 +17,8 @@ namespace PCCare.Forms
         {
             original = issue;
             InitializeComponent();
+            View.StyleButton(saveButton);
+            View.StyleButton(cancelButton);
             categoryBox.Items.AddRange(IssuePage.Categories);
             statusBox.Items.AddRange(IssuePage.Statuses);
             if (issue == null)
@@ -50,7 +52,7 @@ namespace PCCare.Forms
 
         public Issue Value { get; private set; }
 
-        private bool IsResolved => statusBox.SelectedIndex == 2;
+        private bool IsResolved => (string)statusBox.SelectedItem == Issue.ResolvedStatus;
 
         private void StatusChanged(object sender, EventArgs e)
         {
@@ -66,7 +68,9 @@ namespace PCCare.Forms
                 return;
             }
 
-            if (IsResolved && resolvedPicker.Value < occurredPicker.Value)
+            DateTime occurredAt = ToDisplayedTime(occurredPicker.Value);
+            DateTime? resolvedAt = IsResolved ? ToDisplayedTime(resolvedPicker.Value) : (DateTime?)null;
+            if (resolvedAt < occurredAt)
             {
                 ShowInputError("해결 일시는 발생 일시 이후로 지정하세요.", resolvedPicker);
                 return;
@@ -78,15 +82,20 @@ namespace PCCare.Forms
                 RowVersion = original?.RowVersion,
                 Title = title,
                 Category = (string)categoryBox.SelectedItem,
-                OccurredAt = occurredPicker.Value,
+                OccurredAt = occurredAt,
                 Symptoms = symptomsBox.Text.Trim(),
                 RelatedEvent = eventBox.Text.Trim(),
                 SuspectedCause = causeBox.Text.Trim(),
                 Resolution = resolutionBox.Text.Trim(),
                 Status = (string)statusBox.SelectedItem,
-                ResolvedAt = IsResolved ? resolvedPicker.Value : (DateTime?)null
+                ResolvedAt = resolvedAt
             };
             DialogResult = DialogResult.OK;
+        }
+
+        private static DateTime ToDisplayedTime(DateTime value)
+        {
+            return value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
         }
 
         private void ShowInputError(string message, Control field)

@@ -4,6 +4,8 @@ namespace PCCare.Models
 {
     public sealed class Issue
     {
+        internal const string ResolvedStatus = "해결";
+
         public int Id { get; set; }
         public string Title { get; set; }
         public string Category { get; set; }

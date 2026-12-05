@@ -17,7 +17,7 @@ namespace PCCare.Forms
             "시스템", "응용 프로그램", "저장장치", "네트워크", "하드웨어", "기타"
         };
 
-        internal static readonly string[] Statuses = { "접수", "처리 중", "해결" };
+        internal static readonly string[] Statuses = { "접수", "처리 중", Issue.ResolvedStatus };
 
         private bool busy;
         private bool opened;
@@ -26,6 +26,11 @@ namespace PCCare.Forms
         public IssuePage()
         {
             InitializeComponent();
+            View.StyleGrid(grid);
+            View.StyleButton(searchButton);
+            View.StyleButton(addButton);
+            View.StyleButton(editButton);
+            View.StyleButton(deleteButton);
             categoryFilter.Items.Add("전체 유형");
             categoryFilter.Items.AddRange(Categories);
             categoryFilter.SelectedIndex = 0;
@@ -152,7 +157,9 @@ namespace PCCare.Forms
                 if (!IsDisposed)
                 {
                     connected = false;
-                    feedbackLabel.Text = error.Message + " 검색을 다시 실행해 주세요.";
+                    feedbackLabel.Text = error.Message + " 변경 내용은 반영되지 않았습니다. 검색을 다시 실행해 주세요.";
+                    MessageBox.Show(this, feedbackLabel.Text, "장애 기록 충돌",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
             catch (Exception error) when (error is SqlException || error is ConfigurationErrorsException ||

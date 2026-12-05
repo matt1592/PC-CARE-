@@ -36,6 +36,7 @@ namespace PCCare
 
     public sealed class EventLogService
     {
+        // AI 도움: Windows 이벤트 로그의 기간·수준 필터와 비정상 종료 후보 묶음을 구현했다.
         public EventResults Read(DateTime from, DateTime to, bool shutdownOnly, string channel, int? level, int limit = 300)
         {
             if (from > to || limit < 1 || limit > 500)
@@ -51,10 +52,10 @@ namespace PCCare
                 "' and @SystemTime <= '" + toUtc + "']]]";
 
             var result = new EventResults();
-            var channels = shutdownOnly || channel == "System" ? new[] { "System" } :
-                channel == "Application" ? new[] { "Application" } : new[] { "System", "Application" };
-            foreach (string log in channels)
-                ReadChannel(log, filter, limit, result);
+            if (shutdownOnly || channel != "Application")
+                ReadChannel("System", filter, limit, result);
+            if (!shutdownOnly && channel != "System")
+                ReadChannel("Application", filter, limit, result);
             var sorted = result.Events.OrderByDescending(e => e.LocalTime).ThenByDescending(e => e.RecordId).ToList();
             result.Limited |= sorted.Count > limit;
             result.Events.Clear();

@@ -13,6 +13,7 @@ namespace PCCare
         internal static readonly Color Green = Color.FromArgb(16, 109, 89);
         internal static readonly Color Warning = Color.FromArgb(146, 74, 14);
         internal static readonly Color Error = Color.FromArgb(160, 49, 44);
+        private static readonly Color SelectionBlue = Color.FromArgb(207, 229, 246);
 
         internal static TableLayoutPanel Page(UserControl page, string title)
         {
@@ -50,8 +51,21 @@ namespace PCCare
         internal static Button Button(string label, EventHandler click)
         {
             var button = new Button { AutoSize = true, Text = label, Padding = new Padding(8, 0, 8, 0), Height = 31 };
+            StyleButton(button);
             button.Click += click;
             return button;
+        }
+
+        internal static void StyleButton(Button button)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.UseVisualStyleBackColor = false;
+            button.BackColor = Color.White;
+            button.ForeColor = Ink;
+            button.FlatAppearance.BorderColor = Color.FromArgb(150, 174, 196);
+            button.FlatAppearance.BorderSize = 1;
+            button.FlatAppearance.MouseOverBackColor = Color.FromArgb(229, 238, 247);
+            button.FlatAppearance.MouseDownBackColor = SelectionBlue;
         }
 
         internal static Label Note(string text = "")
@@ -63,20 +77,30 @@ namespace PCCare
         {
             var grid = new DataGridView
             {
-                Dock = DockStyle.Fill, BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle,
+                Dock = DockStyle.Fill,
                 AllowUserToAddRows = false, AllowUserToDeleteRows = false, ReadOnly = true,
-                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None, RowHeadersVisible = false, RowTemplate = { Height = 28 },
+                RowHeadersVisible = false,
                 MultiSelect = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-                EnableHeadersVisualStyles = false, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
                 Margin = new Padding(0)
             };
+            StyleGrid(grid);
+            grid.DefaultCellStyle.NullValue = "조회 불가";
+            return grid;
+        }
+
+        internal static void StyleGrid(DataGridView grid)
+        {
+            grid.BackgroundColor = Color.White;
+            grid.BorderStyle = BorderStyle.FixedSingle;
+            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.None;
+            grid.RowTemplate.Height = 28;
+            grid.EnableHeadersVisualStyles = false;
             grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(229, 238, 247);
             grid.ColumnHeadersDefaultCellStyle.ForeColor = Ink;
             grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(247, 250, 252);
-            grid.DefaultCellStyle.NullValue = "조회 불가";
-            grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(207, 229, 246);
+            grid.DefaultCellStyle.SelectionBackColor = SelectionBlue;
             grid.DefaultCellStyle.SelectionForeColor = Ink;
-            return grid;
         }
 
         internal static void Column(DataGridView grid, string title, int width, Type type = null, string format = null, bool fill = false)
